@@ -150,7 +150,13 @@ class DasmListing private constructor(
                 // Macro call / INCLUDE lines have no byte column, only `????` while a value is still unknown.
                 val source = if (number == 0) m.groupValues[3].trim().removePrefix("????").trim().replace(Regex("\\s+"), " ") else sourceText(m.groupValues[3])
                 val file = files.last()
-                val word = source.substringBefore(' ').substringBefore('\t').lowercase().removePrefix(".")
+                val word = source.split(' ', '\t').let { words ->
+                    fun word(i: Int) = words.getOrNull(i).orEmpty().lowercase().removePrefix(".")
+                    // A macro call with a label in front (`.done popregs`): the label is listed first.
+                    val labelled = number == 0 && word(0) != "include" && macros[word(0).substringBefore('.')] == null &&
+                        macros[word(1).substringBefore('.')] != null
+                    if (labelled) word(1) else word(0)
+                }
 
                 if (number == 0 && word == "include" && files.size >= 2) {
                     // Listed after the included file's marker: a line of the including file.

@@ -4,6 +4,10 @@ All notable changes to the dasm plugin. Format: [Keep a Changelog](https://keepa
 
 ## Unreleased
 
+### Fixed
+
+- A macro call with a label in front (`.done  popregs`) is recognised as a macro call: breakpoints, cycle counts and the debugger's current line no longer land on the first lines of the file there.
+
 ## 0.1.3 - 2026-12-09
 
 ### Added

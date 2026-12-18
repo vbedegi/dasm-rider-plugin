@@ -48,8 +48,8 @@ class DasmListingTest : TestCase() {
         if (dasm == null) return println("dasm not found; skipping")
         assertEquals(listOf(0x109f), at(main, line(main, 92, "pushregs")))        // macro call: first expansion address
         assertEquals(listOf(0x10a5), at(main, line(main, 93, "ldy #0")))
-        assertEquals(listOf(0x10b2), at(main, line(main, 101, "popregs")))
-        assertEquals(listOf(0x10b8), at(main, line(main, 102, "rts")))
+        assertEquals(listOf(0x10b2), at(main, line(main, 100, ".done   popregs")))
+        assertEquals(listOf(0x10b8), at(main, line(main, 101, "rts")))
     }
 
     fun testLinesWithoutCodeHaveNoAddress() {
@@ -59,11 +59,11 @@ class DasmListingTest : TestCase() {
         assertEquals(emptyList<Int>(), at(main, line(main, 9, "ptr          = \$d0")))   // constant
         assertEquals(emptyList<Int>(), at(main, line(main, 37, "mac fill_row")))
         // a constant whose value dasm prints in the byte column
-        assertEquals(emptyList<Int>(), at(main, line(main, 164, "font    = font_data")))
+        assertEquals(emptyList<Int>(), at(main, line(main, 162, "font    = font_data")))
         val basic = File(dir, "basic.inc")
         assertEquals(emptyList<Int>(), at(basic, line(basic, 7, "basic_end:")))
         // ALIGN is listed with the address after its padding
-        assertEquals(emptyList<Int>(), at(main, line(main, 161, "align 256")))
+        assertEquals(emptyList<Int>(), at(main, line(main, 159, "align 256")))
         // an INCLUDE listed with ???? doesn't give line 1 of the included file an address
         assertEquals(emptyList<Int>(), at(macros, line(macros, 1, "; Macros shared")))
     }
@@ -85,7 +85,7 @@ class DasmListingTest : TestCase() {
 
     fun testRepeatBodyHasOneAddressPerIteration() {
         if (dasm == null) return println("dasm not found; skipping")
-        val addresses = at(main, line(main, 169, "dc.b 0"))
+        val addresses = at(main, line(main, 167, "dc.b 0"))
         assertEquals(0x100, addresses.size)
         assertEquals(0x1240, addresses.first())
         assertEquals(0x133f, addresses.last())
@@ -130,7 +130,7 @@ class DasmListingTest : TestCase() {
         val origin = listing.originAt(0x10a5)!!
         assertEquals(src(main, line(main, 93, "ldy #0")), origin.line)
         assertEquals(emptyList<DasmListing.SourceLine>(), origin.calls)
-        assertEquals(src(main, line(main, 102, "rts")), listing.originAt(0x10b8)!!.line)
+        assertEquals(src(main, line(main, 101, "rts")), listing.originAt(0x10b8)!!.line)
     }
 
     /** Inside an expansion: the macro body line, plus the call line it came from. */
@@ -139,7 +139,7 @@ class DasmListingTest : TestCase() {
         // a macro defined in an included file, called from main.asm
         val body = src(macros, line(macros, 27, "sta save_a"))
         assertEquals(DasmListing.Origin(body, listOf(src(main, line(main, 92, "pushregs")))), listing.originAt(0x109f))
-        assertEquals(DasmListing.Origin(body, listOf(src(main, line(main, 145, "pushregs")))), listing.originAt(0x10fa))
+        assertEquals(DasmListing.Origin(body, listOf(src(main, line(main, 144, "pushregs")))), listing.originAt(0x10fa))
         // a macro defined in main.asm
         val local = listing.originAt(0x104a)!!
         assertEquals(src(main, line(main, 40, ".l01:")), local.line)
@@ -148,7 +148,7 @@ class DasmListingTest : TestCase() {
 
     fun testOriginOfRepeatBody() {
         if (dasm == null) return println("dasm not found; skipping")
-        val repeat = src(main, line(main, 169, "dc.b 0"))
+        val repeat = src(main, line(main, 167, "dc.b 0"))
         assertEquals(repeat, listing.originAt(0x1240)!!.line)
         assertEquals(repeat, listing.originAt(0x133f)!!.line)
     }
@@ -255,6 +255,26 @@ class DasmListingTest : TestCase() {
         assertEquals(emptyList<Int>(), l.addressesOf(a, 8))
         assertEquals(listOf(0x1000), l.addressesOf(a, 9))
         assertEquals(listOf(0x1001), l.addressesOf(a, 10))
+    }
+
+    /** A macro call with a label in front (global, local with colon, dollar label) is still a macro call. */
+    fun testMacroCallWithLabel() {
+        if (dasm == null) return println("dasm not found; skipping")
+        val (d, l) = assemble(
+            "a.asm" to listOf(
+                "\tprocessor 6502", "\tmac twice", "\tinx", "\tinx", "\tendm", "\torg \$1000",
+                "start\ttwice", "\tsubroutine", ".l1:\ttwice", "1\$\ttwice", "\trts",
+            ),
+        )
+        val a = File(d, "a.asm")
+        assertEquals(listOf(0x1000), l.addressesOf(a, 7))
+        assertEquals(listOf(0x1002), l.addressesOf(a, 9))
+        assertEquals(listOf(0x1004), l.addressesOf(a, 10))
+        assertEquals(listOf(0x1000, 0x1002, 0x1004), l.addressesOf(a, 3))
+        assertEquals(listOf(0x1001, 0x1003, 0x1005), l.addressesOf(a, 4))
+        assertEquals(listOf(0x1006), l.addressesOf(a, 11))
+        assertEquals(emptyList<Int>(), l.addressesOf(a, 1))     // not the expansion's first body line
+        assertEquals(DasmListing.Origin(DasmListing.SourceLine(a.canonicalFile, 3), listOf(DasmListing.SourceLine(a.canonicalFile, 9))), l.originAt(0x1002))
     }
 
     /** Every instruction line of main.asm outside macro definitions has an address. */

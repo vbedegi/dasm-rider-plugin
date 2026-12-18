@@ -97,8 +97,7 @@ print_string: subroutine
         sta (dst),y
         iny
         bne .loop
-.done
-        popregs
+.done   popregs
         rts
 
 ; waits until the raster reaches FRAME_LINE, then until it has left it
@@ -152,8 +151,7 @@ update_border: subroutine
         tay
         lda border_colors,y
         sta BORDER
-.done
-        popregs
+.done   popregs
         rts
 
         include "text.inc"

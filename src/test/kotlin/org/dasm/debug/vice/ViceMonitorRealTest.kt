@@ -38,7 +38,7 @@ class ViceMonitorRealTest : TestCase() {
             }
             val jsrShow = addressOf(68, "jsr show_counter")
             val afterJsr = addressOf(69, "inc ticks")
-            val showCounter = listing.addressesOf(main, 115).firstOrNull() ?: error("show_counter body not found")
+            val showCounter = listing.addressesOf(main, 114).firstOrNull() ?: error("show_counter body not found")
 
             val port = ServerSocket(0).use { it.localPort }
             // As the debugger starts it: labels for VICE's own monitor through -moncommands, plus the binary monitor.
