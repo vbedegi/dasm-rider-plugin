@@ -48,7 +48,7 @@ class DasmBuild(val listing: DasmListing, val listingFile: File, private val bui
     companion object {
         private val cache = ConcurrentHashMap<String, Pair<Long, DasmListing>>()
 
-        /** A build finished: show the new listing's cycle counts. */
+        /** A build finished: show the new listing's cycle counts and addresses. */
         fun built(project: Project) {
             ApplicationManager.getApplication().invokeLater({
                 val psiManager = PsiManager.getInstance(project)
@@ -56,6 +56,7 @@ class DasmBuild(val listing: DasmListing, val listingFile: File, private val bui
                     .mapNotNull { psiManager.findFile(it) as? DasmFile }
                     // Deprecated in 2025.3; its replacement restart(PsiFile, Object) is not in 2025.2.
                     .forEach { @Suppress("DEPRECATION") DaemonCodeAnalyzer.getInstance(project).restart(it) }
+                org.dasm.run.DasmAddressGutter.refresh()
             }, project.disposed)
         }
 

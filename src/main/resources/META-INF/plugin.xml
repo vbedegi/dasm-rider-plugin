@@ -66,6 +66,10 @@
             <category>dasm</category>
             <skipBeforeAfter>true</skipBeforeAfter>
         </intentionAction>
+        <highlightUsagesHandlerFactory implementation="org.dasm.editor.DasmBlockKeywordsHighlighterFactory"/>
+        <liveTemplateContext contextId="dasm" implementation="org.dasm.editor.DasmTemplateContextType"/>
+        <defaultLiveTemplates file="/liveTemplates/dasm.xml"/>
+        <editorFactoryListener implementation="org.dasm.run.DasmAddressGutterListener"/>
         <codeInsight.declarativeInlayProvider language="dasm" providerId="dasm.cycles" group="OTHER_GROUP"
                                               isEnabledByDefault="true" bundle="messages.DasmBundle"
                                               nameKey="inlay.cycles.name" descriptionKey="inlay.cycles.description"
@@ -77,6 +81,14 @@
         <action id="org.dasm.cycles.CountCycles" class="org.dasm.cycles.DasmCountCyclesAction" text="Count 6502 Cycles"
                 description="Sum the 6502 cycles of the selected lines (from the last build)">
             <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+        </action>
+        <action id="org.dasm.run.GoToAddress" class="org.dasm.run.DasmGoToAddressAction" text="Go to 6502 Address..."
+                description="Jump to the source line that produced an address in the last dasm build">
+            <add-to-group group-id="GoToMenu" anchor="last"/>
+        </action>
+        <action id="org.dasm.run.ShowAddresses" class="org.dasm.run.DasmShowAddressesAction" text="Show 6502 Addresses"
+                description="Show each line's address from the last dasm build in the gutter">
+            <add-to-group group-id="EditorGutterPopupMenu" anchor="last"/>
         </action>
     </actions>
 </idea-plugin>

@@ -1,0 +1,33 @@
+<templateSet group="dasm">
+  <template name="mac" value="mac $NAME$&#10;$END$&#10;endm" description="Macro definition" toReformat="false" toShortenFQNames="false">
+    <variable name="NAME" expression="" defaultValue="" alwaysStopAt="true"/>
+    <context>
+      <option name="dasm" value="true"/>
+    </context>
+  </template>
+  <template name="if" value="if $CONDITION$&#10;$END$&#10;endif" description="IF block" toReformat="false" toShortenFQNames="false">
+    <variable name="CONDITION" expression="" defaultValue="" alwaysStopAt="true"/>
+    <context>
+      <option name="dasm" value="true"/>
+    </context>
+  </template>
+  <template name="ife" value="if $CONDITION$&#10;$THEN$&#10;else&#10;$END$&#10;endif" description="IF / ELSE block" toReformat="false" toShortenFQNames="false">
+    <variable name="CONDITION" expression="" defaultValue="" alwaysStopAt="true"/>
+    <variable name="THEN" expression="" defaultValue="" alwaysStopAt="true"/>
+    <context>
+      <option name="dasm" value="true"/>
+    </context>
+  </template>
+  <template name="rep" value="repeat $COUNT$&#10;$END$&#10;repend" description="REPEAT block" toReformat="false" toShortenFQNames="false">
+    <variable name="COUNT" expression="" defaultValue="" alwaysStopAt="true"/>
+    <context>
+      <option name="dasm" value="true"/>
+    </context>
+  </template>
+  <template name="sub" value="$NAME$&#9;subroutine&#10;&#9;&#9;$END$&#10;&#9;&#9;rts" description="Subroutine (type it at column 0)" toReformat="false" toShortenFQNames="false">
+    <variable name="NAME" expression="" defaultValue="" alwaysStopAt="true"/>
+    <context>
+      <option name="dasm" value="true"/>
+    </context>
+  </template>
+</templateSet>
