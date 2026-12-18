@@ -96,6 +96,13 @@ class DasmInspectionsTest : BasePlatformTestCase() {
         "        jmp nowhere\nnowhere<caret>",
     )
 
+    /** No inspection-options submenu: Rider opens it on selection, and Enter would no longer apply the fix. */
+    fun testCreateLabelHasNoSubmenu() {
+        myFixture.configureByText("main.asm", "        processor 6502\n        jmp now<caret>here\n")
+        val fix = com.intellij.codeInsight.intention.IntentionActionDelegate.unwrap(myFixture.findSingleIntention("Create label"))
+        assertFalse((fix as com.intellij.codeInsight.intention.CustomizableIntentionAction).isShowSubmenu)
+    }
+
     fun testNoCreateLabelForDefinedSymbol() {
         myFixture.configureByText("main.asm", "        processor 6502\nstart   jmp st<caret>art\n")
         assertEmpty(myFixture.filterAvailableIntentions("Create label"))

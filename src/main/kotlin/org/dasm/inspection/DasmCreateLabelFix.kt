@@ -1,5 +1,6 @@
 package org.dasm.inspection
 
+import com.intellij.codeInsight.intention.CustomizableIntentionAction
 import com.intellij.codeInspection.LocalQuickFixAndIntentionActionOnPsiElement
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.project.Project
@@ -15,10 +16,13 @@ import org.dasm.psi.DasmTypes
 /**
  * Creates the label of an unresolved symbol on a new line right below the use, so it lands in the same
  * SUBROUTINE / `name$` scope. With a colon if most labels of the same kind in the file have one. The caret
- * ends up after the new label.
+ * ends up after the new label. No submenu in the Alt+Enter list (inspection options), so Enter applies it at once:
+ * Rider opens an item's submenu as soon as the item is selected.
  */
-class DasmCreateLabelFix(ref: PsiElement) : LocalQuickFixAndIntentionActionOnPsiElement(ref) {
+class DasmCreateLabelFix(ref: PsiElement) : LocalQuickFixAndIntentionActionOnPsiElement(ref), CustomizableIntentionAction {
     private val name = ref.text
+
+    override fun isShowSubmenu(): Boolean = false
 
     override fun getFamilyName(): String = "Create label"
 
