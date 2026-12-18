@@ -51,11 +51,11 @@ object DasmInlineOperands {
         return line
     }
 
-    /** `$41 (65)` for a byte, `$1203` for a pointer word. */
+    /** `$41` for a byte, `$1203` for a pointer word: hex only, inline text stays short. */
     fun text(kind: Kind, memory: ByteArray, address: Int): String {
         fun byte(a: Int) = memory[a and 0xffff].toInt() and 0xff
         return when (kind) {
-            Kind.BYTE -> "$%02x (%d)".format(byte(address), byte(address))
+            Kind.BYTE -> "$%02x".format(byte(address))
             Kind.WORD -> "$%04x".format(byte(address) or (byte(address + 1) shl 8))
         }
     }

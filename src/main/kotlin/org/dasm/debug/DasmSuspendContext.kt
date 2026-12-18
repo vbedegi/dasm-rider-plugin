@@ -94,13 +94,13 @@ private class DasmStackFrame(
     override fun computeChildren(node: XCompositeNode) {
         val r = state.registers
         val list = XValueChildrenList()
-        val here = listOfNotNull(inline.current)
+        // Inline as one value: separate ones are drawn in the order they finish, which changes from step to step.
+        registersLine(r)?.let { list.add("registers", TextValue(it, inline = listOfNotNull(inline.current))) }
         for (name in listOf("PC", "A", "X", "Y", "SP")) {
             val v = r[name] ?: continue
-            val shownInline = if (name in setOf("A", "X", "Y")) here else emptyList()
-            list.add(name, TextValue(if (name == "PC") "$%04x".format(v) else "$%02x  (%d)".format(v, v), inline = shownInline))
+            list.add(name, TextValue(if (name == "PC") "$%04x".format(v) else "$%02x  (%d)".format(v, v)))
         }
-        r["FL"]?.let { list.add("FL", TextValue("$%02x  %s".format(it, flags(it)), inline = here)) }
+        r["FL"]?.let { list.add("FL", TextValue("$%02x  %s".format(it, flags(it)))) }
         r["LIN"]?.let { list.add("raster line", TextValue("$%03x  (%d)".format(it, it))) }
         r["CYC"]?.let { list.add("cycle", TextValue(it.toString())) }
         for ((name, value) in symbolValues()) list.add(name, value)
@@ -137,6 +137,12 @@ private class DasmStackFrame(
             val text = DasmInlineOperands.text(kind, state.memory, inline.resolve(name)!!)
             name to TextValue(text, inline = positions)
         }
+    }
+
+    /** `A:41 X:00 Y:03 ..-..I..`, as dense as VICE's monitor. */
+    private fun registersLine(r: Map<String, Int>): String? {
+        if (r["A"] == null) return null
+        return listOf("A", "X", "Y").joinToString(" ") { "$it:%02x".format(r[it] ?: 0) } + (r["FL"]?.let { " " + flags(it) } ?: "")
     }
 
     /** `NV-BDIZC` with a letter for each set flag, `.` for each clear one. */

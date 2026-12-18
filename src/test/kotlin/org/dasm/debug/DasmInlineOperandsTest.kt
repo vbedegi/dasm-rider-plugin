@@ -46,7 +46,7 @@ class DasmInlineOperandsTest : TestCase() {
     fun testText() {
         val memory = ByteArray(0x10000)
         memory[0xd0] = 0x03; memory[0xd1] = 0x12; memory[0xffff] = 0x41
-        assertEquals("$03 (3)", DasmInlineOperands.text(Kind.BYTE, memory, 0xd0))
+        assertEquals("$03", DasmInlineOperands.text(Kind.BYTE, memory, 0xd0))
         assertEquals("$1203", DasmInlineOperands.text(Kind.WORD, memory, 0xd0))
         assertEquals("$0041", DasmInlineOperands.text(Kind.WORD, memory, 0xffff))
     }

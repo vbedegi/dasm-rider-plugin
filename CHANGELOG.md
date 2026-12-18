@@ -5,7 +5,7 @@ All notable changes to the dasm plugin. Format: [Keep a Changelog](https://keepa
 ## Unreleased
 
 ### Added
-- Debugger: values inline in the editor while stopped (the IDE's "Show values inline"): A, X, Y and the flags at the end of the line about to run (the state before it), and the current value of the symbols read or written on the lines around it (`lda counter` → its byte, `lda (ptr),y` → the pointer word).
+- Debugger: values inline in the editor while stopped (the IDE's "Show values inline"): the registers at the end of the line about to run, as `A:41 X:00 Y:03 ..-..I..` (the state before it), and the current value (hex) of the symbols read or written on the lines around it (`lda counter` → its byte, `lda (ptr),y` → the pointer word).
 
 ## 0.1.4 - 2026-12-18
 
