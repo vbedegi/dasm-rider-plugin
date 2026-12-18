@@ -1,0 +1,8 @@
+<html>
+<body>
+Reports an address label defined more than once in the same scope (global, the same SUBROUTINE for
+<code>.local</code> labels, the same <code>name$</code> scope).
+<p>Not reported: constants and redefinitions (<code>=</code>, EQU, SET, …), labels inside IF/ELSE branches (each branch may define
+the same label), and labels inside macro or REPEAT bodies.</p>
+</body>
+</html>

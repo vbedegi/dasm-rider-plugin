@@ -1,0 +1,126 @@
+// dasm grammar (Grammar-Kit). Line-based: every line is [label] [statement] EOL.
+// Directives are one DIRECTIVE token from the lexer; specific ones are matched by text via
+// DasmParserUtil.directive (case-insensitive, leading "." ignored).
+// Operands are kept as a flat token list; only symbol references get their own element (for navigation).
+{
+  parserClass="org.dasm.parser.DasmParser"
+  parserUtilClass="org.dasm.parser.DasmParserUtil"
+  extends="com.intellij.extapi.psi.ASTWrapperPsiElement"
+  psiClassPrefix="Dasm"
+  psiImplClassSuffix="Impl"
+  psiPackage="org.dasm.psi"
+  psiImplPackage="org.dasm.psi.impl"
+  elementTypeHolderClass="org.dasm.psi.DasmTypes"
+  elementTypeClass="org.dasm.psi.DasmElementType"
+  tokenTypeClass="org.dasm.psi.DasmTokenType"
+
+  tokens=[
+    EOL='EOL'
+    COMMENT='COMMENT'
+    LABEL='LABEL'
+    LOCAL_LABEL='LOCAL_LABEL'
+    DOLLAR_LABEL='DOLLAR_LABEL'
+    MNEMONIC='MNEMONIC'
+    DIRECTIVE='DIRECTIVE'
+    IDENTIFIER='IDENTIFIER'
+    NUMBER='NUMBER'
+    CHAR='CHAR'
+    STRING='STRING'
+    MACRO_ARG='MACRO_ARG'
+    COLON='COLON'
+    EQ='EQ'
+    HASH='HASH'
+    COMMA='COMMA'
+    LPAREN='LPAREN'
+    RPAREN='RPAREN'
+    LBRACKET='LBRACKET'
+    RBRACKET='RBRACKET'
+    OPERATOR='OPERATOR'
+  ]
+}
+
+dasmFile ::= item_*
+
+private item_ ::= !<<eof>> (macro_def | if_block | repeat_block | line_)
+
+// ---------------------------------------------------------------- lines
+
+private line_ ::= line_content_ line_end_
+// Whatever is left before the end of the line is reported as an error; the next line parses normally.
+private line_content_ ::= label_def? statement_? {recoverWhile=not_eol_}
+private line_end_ ::= EOL | <<eof>>
+private not_eol_ ::= !EOL
+
+// Column-0 label, colon optional. The lexer only produces these token types at column 0.
+label_def ::= (LABEL | LOCAL_LABEL | DOLLAR_LABEL) COLON? {
+  name="label"
+  implements="org.dasm.psi.DasmNamedElement"
+  mixin="org.dasm.psi.impl.DasmLabelDefMixin"
+}
+
+private statement_ ::= assignment
+                     | include_directive
+                     | incbin_directive
+                     | incdir_directive
+                     | subroutine_directive
+                     | instruction
+                     | plain_directive
+                     | directive_statement
+                     | macro_call
+
+// "name = expr", "name EQU expr", "name SET expr", ... (the name is the line's label_def)
+assignment ::= (EQ | <<directive "equ" "eqm" "set" "setstr" "setsym">>) operands?
+
+include_directive ::= <<directive "include">> file_path? operands?
+incbin_directive ::= <<directive "incbin">> file_path? operands?
+incdir_directive ::= <<directive "incdir">> file_path? operands?
+
+// Path of INCLUDE / INCBIN / INCDIR, quoted or not (dasm accepts `include vcs.h`); resolved via DasmIncludeGraph.
+file_path ::= STRING | IDENTIFIER {mixin="org.dasm.psi.impl.DasmFilePathMixin"}
+
+// Directives whose words are not symbols: segment names (SEG), ON/OFF (LIST, TRACE), CPU names (PROCESSOR).
+plain_directive ::= <<directive "seg" "list" "trace" "processor">> plain_operand_*
+private plain_operand_ ::= IDENTIFIER | LOCAL_LABEL | DOLLAR_LABEL | NUMBER | CHAR | STRING | MACRO_ARG | OPERATOR
+                         | EQ | HASH | COMMA | LPAREN | RPAREN | LBRACKET | RBRACKET | COLON
+subroutine_directive ::= <<directive "subroutine">> operands?
+
+instruction ::= MNEMONIC operands?
+
+// Any other directive. Block keywords are excluded so a stray ENDM/ENDIF/ELSE/REPEND is an error.
+directive_statement ::= !<<blockDirective>> DIRECTIVE operands?
+
+// An indented word that is neither a mnemonic nor a directive.
+macro_call ::= macro_ref operands?
+macro_ref ::= IDENTIFIER {mixin="org.dasm.psi.impl.DasmMacroRefMixin"}
+
+operands ::= operand_+
+private operand_ ::= symbol_ref | NUMBER | CHAR | STRING | MACRO_ARG | OPERATOR | EQ | HASH | COMMA
+                   | LPAREN | RPAREN | LBRACKET | RBRACKET | COLON
+
+symbol_ref ::= IDENTIFIER | LOCAL_LABEL | DOLLAR_LABEL {name="symbol" mixin="org.dasm.psi.impl.DasmSymbolRefMixin"}
+
+// ---------------------------------------------------------------- blocks
+
+// MAC name ... ENDM
+macro_def ::= label_def? <<directive "mac" "macro">> macro_name? operands? line_end_ macro_body_ macro_end_ {pin=2}
+macro_name ::= IDENTIFIER {
+  implements="org.dasm.psi.DasmNamedElement"
+  mixin="org.dasm.psi.impl.DasmMacroNameMixin"
+}
+private macro_body_ ::= (!macro_end_start_ item_)*
+private macro_end_start_ ::= label_def? <<directive "endm">>
+private macro_end_ ::= label_def? <<directive "endm">> operands? line_end_ {name="ENDM"}
+
+// IF / IFCONST / IFNCONST / IFNDEF ... [ELSE ...] ENDIF / EIF
+if_block ::= label_def? <<directive "if" "ifconst" "ifnconst" "ifndef">> operands? line_end_
+             if_body_ else_branch? if_end_ {pin=2}
+else_branch ::= label_def? <<directive "else">> operands? line_end_ if_body_ {pin=2}
+private if_body_ ::= (!if_stop_ item_)*
+private if_stop_ ::= label_def? <<directive "else" "endif" "eif">>
+private if_end_ ::= label_def? <<directive "endif" "eif">> operands? line_end_ {name="ENDIF"}
+
+// REPEAT n ... REPEND
+repeat_block ::= label_def? <<directive "repeat">> operands? line_end_ repeat_body_ repeat_end_ {pin=2}
+private repeat_body_ ::= (!repeat_end_start_ item_)*
+private repeat_end_start_ ::= label_def? <<directive "repend">>
+private repeat_end_ ::= label_def? <<directive "repend">> operands? line_end_ {name="REPEND"}

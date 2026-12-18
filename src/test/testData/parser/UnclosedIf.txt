@@ -1,0 +1,16 @@
+dasm File
+  DasmIfBlockImpl(IF_BLOCK)
+    PsiElement(DIRECTIVE)('if')
+    DasmOperandsImpl(OPERANDS)
+      PsiElement(NUMBER)('1')
+    PsiElement(EOL)('\n')
+    DasmInstructionImpl(INSTRUCTION)
+      PsiElement(MNEMONIC)('nop')
+    PsiElement(EOL)('\n')
+    DasmLabelDefImpl(LABEL_DEF)
+      PsiElement(LABEL)('start')
+    DasmInstructionImpl(INSTRUCTION)
+      PsiElement(MNEMONIC)('rts')
+    PsiElement(EOL)('\n')
+    PsiErrorElement:<ENDIF> or <label> expected
+      <empty list>

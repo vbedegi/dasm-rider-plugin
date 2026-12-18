@@ -1,0 +1,38 @@
+# Changelog
+
+All notable changes to the dasm plugin. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Semantic Versioning](https://semver.org/).
+
+## Unreleased
+
+## 0.1.3 - 2026-12-09
+
+### Added
+
+- Debugger hover also works on address numbers in instruction operands (`lda $ff07`, `sta ($fb),y`): it shows the byte and word there, like for a label. Not for immediates (`lda #$07`), directives (`dc.b $20`, `org $1000`) or macro calls.
+
+## 0.1.2 - 2026-12-06
+
+### Changed
+
+- Completion no longer pops up where no symbol can go: right after a number (`lda #0`, `lda $12`, `lda $`) and after the comma before an index register (`lda $1299,`, `lda ($12),`).
+
+## 0.1.1 - 2026-12-05
+
+### Changed
+
+- VICE starts the program by injecting it into RAM at READY, without the drive's loading phase (`-autostartprgmode 1`; override in the run configuration's VICE arguments).
+
+## 0.1.0 - 2026-12-05
+
+First release.
+
+### Added
+
+- Syntax highlighting for dasm sources (`.asm`, `.inc`): labels, local labels, 6502 / undocumented / 65C02 mnemonics, directives, numbers, strings, macro arguments, comments.
+- Navigation following dasm's scoping: go to definition, find usages, rename, structure view, Go to Symbol, `INCLUDE` / `INCBIN` / `INCDIR` paths.
+- Completion of labels, constants, macros, mnemonics and directives.
+- Warnings: undefined symbol, unknown instruction or macro, duplicate label.
+- Formatting (Reformat Code) that never changes the assembled binary.
+- 6502 cycle counts at the end of instruction lines and for a selection.
+- dasm run configuration: build with dasm, run in VICE (with labels and gutter breakpoints) or yape.
+- Debugging in VICE through its binary monitor: breakpoints, stepping, registers, watches, a Memory tab (hex and character set views), memory watchpoints.

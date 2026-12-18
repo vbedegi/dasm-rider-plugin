@@ -1,0 +1,64 @@
+<idea-plugin>
+    <id>io.github.vbedegi.dasm</id>
+    <name>dasm Assembler (6502)</name>
+    <vendor>vbedegi</vendor>
+    <description><![CDATA[
+        Support for the dasm 6502 macro assembler: syntax highlighting, formatting, code navigation, completion and simple warnings, building with dasm, running and debugging in VICE.
+    ]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <fileType name="dasm"
+                  implementationClass="org.dasm.DasmFileType"
+                  fieldName="INSTANCE"
+                  language="dasm"
+                  extensions="asm;inc"/>
+        <lang.parserDefinition language="dasm"
+                               implementationClass="org.dasm.parser.DasmParserDefinition"/>
+        <lang.syntaxHighlighterFactory language="dasm"
+                                       implementationClass="org.dasm.highlighting.DasmSyntaxHighlighterFactory"/>
+        <colorSettingsPage implementation="org.dasm.highlighting.DasmColorSettingsPage"/>
+        <lang.commenter language="dasm" implementationClass="org.dasm.editor.DasmCommenter"/>
+        <lang.findUsagesProvider language="dasm"
+                                 implementationClass="org.dasm.navigation.DasmFindUsagesProvider"/>
+        <lang.refactoringSupport language="dasm"
+                                 implementationClass="org.dasm.navigation.DasmRefactoringSupportProvider"/>
+        <lang.psiStructureViewFactory language="dasm"
+                                      implementationClass="org.dasm.structure.DasmStructureViewFactory"/>
+        <gotoSymbolContributor implementation="org.dasm.navigation.DasmChooseByNameContributor"/>
+        <lang.namesValidator language="dasm" implementationClass="org.dasm.navigation.DasmNamesValidator"/>
+        <renameInputValidator implementation="org.dasm.navigation.DasmRenameInputValidator"/>
+        <renamePsiElementProcessor implementation="org.dasm.navigation.DasmRenamePsiElementProcessor"/>
+        <referencesSearch implementation="org.dasm.navigation.DasmMacroReferencesSearcher"/>
+        <formattingService implementation="org.dasm.formatter.DasmFormattingService"/>
+        <langCodeStyleSettingsProvider implementation="org.dasm.formatter.DasmLanguageCodeStyleSettingsProvider"/>
+        <configurationType implementation="org.dasm.run.DasmRunConfigurationType"/>
+        <runConfigurationProducer implementation="org.dasm.run.DasmRunConfigurationProducer"/>
+        <xdebugger.breakpointType implementation="org.dasm.run.DasmLineBreakpointType"/>
+        <xdebugger.breakpointType implementation="org.dasm.debug.DasmWatchpointType"/>
+        <programRunner implementation="org.dasm.debug.DasmDebugRunner"/>
+        <completion.contributor language="dasm" implementationClass="org.dasm.completion.DasmCompletionContributor"/>
+        <localInspection language="dasm" shortName="DasmUnresolvedSymbol" displayName="Unresolved symbol"
+                         groupName="dasm" enabledByDefault="true" level="WARNING"
+                         implementationClass="org.dasm.inspection.DasmUnresolvedSymbolInspection"/>
+        <localInspection language="dasm" shortName="DasmUnknownInstruction" displayName="Unknown instruction or macro"
+                         groupName="dasm" enabledByDefault="true" level="WARNING"
+                         implementationClass="org.dasm.inspection.DasmUnknownInstructionInspection"/>
+        <localInspection language="dasm" shortName="DasmDuplicateLabel" displayName="Duplicate label"
+                         groupName="dasm" enabledByDefault="true" level="WARNING"
+                         implementationClass="org.dasm.inspection.DasmDuplicateLabelInspection"/>
+        <codeInsight.declarativeInlayProvider language="dasm" providerId="dasm.cycles" group="OTHER_GROUP"
+                                              isEnabledByDefault="true" bundle="messages.DasmBundle"
+                                              nameKey="inlay.cycles.name" descriptionKey="inlay.cycles.description"
+                                              implementationClass="org.dasm.cycles.DasmCycleHintsProvider"/>
+        <applicationConfigurable parentId="tools" instance="org.dasm.run.DasmSettingsConfigurable"
+                                 id="org.dasm.settings" displayName="dasm"/>
+    </extensions>
+    <actions>
+        <action id="org.dasm.cycles.CountCycles" class="org.dasm.cycles.DasmCountCyclesAction" text="Count 6502 Cycles"
+                description="Sum the 6502 cycles of the selected lines (from the last build)">
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+        </action>
+    </actions>
+</idea-plugin>

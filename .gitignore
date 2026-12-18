@@ -1,0 +1,12 @@
+.gradle/
+build/
+.idea/
+.intellijPlatform/
+*.iml
+.kotlin/
+src/main/gen/
+.scratchpad/
+
+# Local notes, not published
+PLAN.md
+CLAUDE.md

@@ -1,0 +1,18 @@
+dasm File
+  PsiErrorElement:<label>, EQ, IDENTIFIER or MNEMONIC expected, got 'endif'
+    PsiElement(DIRECTIVE)('endif')
+  PsiElement(EOL)('\n')
+  DasmLabelDefImpl(LABEL_DEF)
+    PsiElement(LABEL)('start')
+  DasmInstructionImpl(INSTRUCTION)
+    PsiElement(MNEMONIC)('lda')
+    DasmOperandsImpl(OPERANDS)
+      PsiElement(HASH)('#')
+      PsiElement(NUMBER)('1')
+  PsiElement(EOL)('\n')
+  PsiErrorElement:<label>, EQ, IDENTIFIER or MNEMONIC expected, got 'repend'
+    PsiElement(DIRECTIVE)('repend')
+  PsiElement(EOL)('\n')
+  DasmInstructionImpl(INSTRUCTION)
+    PsiElement(MNEMONIC)('rts')
+  PsiElement(EOL)('\n')

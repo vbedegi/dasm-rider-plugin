@@ -1,0 +1,101 @@
+name: Release
+# One click: Actions → Release → Run workflow, enter the version (e.g. 0.2.0).
+# Or from a shell: ./release.sh (picks the next version, see the script).
+# Sets the version in gradle.properties, turns CHANGELOG.md's "Unreleased" section into this version,
+# builds, tests (with dasm), verifies the plugin, then commits "Release <version>" to main, tags v<version>
+# and creates the GitHub release with the plugin zip and this version's changelog section as notes.
+# "Dry run" stops after the checks: nothing is committed, tagged or released.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release (x.y.z)
+        required: true
+      dry-run:
+        description: Dry run (build and check only)
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+
+env:
+  VERSION: ${{ inputs.version }}
+  DASM_VERSION: v2.20.18
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Check version
+        run: |
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Version must look like 1.2.3, got '$VERSION'"; exit 1
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" > /dev/null; then
+            echo "::error::Tag v$VERSION already exists"; exit 1
+          fi
+          sed -i "s/^version = .*/version = $VERSION/" gradle.properties
+          grep "^version = $VERSION$" gradle.properties
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Changelog
+        run: |
+          ./gradlew patchChangelog -q
+          ./gradlew getChangelog --project-version="$VERSION" --no-header --no-links -q > "$RUNNER_TEMP/notes.md"
+          if [[ ! -s "$RUNNER_TEMP/notes.md" ]]; then
+            echo "::error::CHANGELOG.md has nothing for $VERSION (empty Unreleased section?)"; exit 1
+          fi
+          cat "$RUNNER_TEMP/notes.md"
+
+      - name: Install dasm (for the listing and cycle tests)
+        run: |
+          curl -sSL -o "$RUNNER_TEMP/dasm.zip" "https://github.com/dasm-assembler/dasm/releases/download/$DASM_VERSION/dasm-$DASM_VERSION-linux.zip"
+          unzip -o -q "$RUNNER_TEMP/dasm.zip" -d "$RUNNER_TEMP/dasm"
+          chmod +x "$RUNNER_TEMP/dasm/dasm"
+          echo "DASM_EXE=$RUNNER_TEMP/dasm/dasm" >> "$GITHUB_ENV"
+
+      - name: Build, test and verify
+        run: ./gradlew build verifyPlugin
+
+      - name: Upload test reports on failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports
+          path: build/reports/tests
+
+      - name: Upload plugin zip (dry run)
+        if: ${{ inputs.dry-run }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: plugin
+          path: build/distributions/*.zip
+
+      - name: Commit and tag
+        if: ${{ !inputs.dry-run }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add gradle.properties CHANGELOG.md
+          git diff --cached --quiet || git commit -m "Release $VERSION"
+          git tag "v$VERSION"
+          git push origin HEAD:main "v$VERSION"
+
+      - name: Create release
+        if: ${{ !inputs.dry-run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v$VERSION" build/distributions/*.zip --title "v$VERSION" --notes-file "$RUNNER_TEMP/notes.md"
