@@ -4,6 +4,8 @@ All notable changes to the dasm plugin. Format: [Keep a Changelog](https://keepa
 
 ## Unreleased
 
+## 0.1.4 - 2026-12-18
+
 ### Added
 
 - "Create label" quick fix (Alt+Enter) on an undefined symbol: adds the label on a new line right below the use, with a colon if the file's labels have one.
