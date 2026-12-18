@@ -1,6 +1,11 @@
 package org.dasm.debug
 
 import com.intellij.icons.AllIcons
+import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.util.ThreeState
+import com.intellij.xdebugger.frame.XInlineDebuggerDataCallback
+import com.intellij.xdebugger.XDebuggerUtil
 import com.intellij.openapi.editor.Document
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.TextRange
@@ -18,24 +23,44 @@ import com.intellij.xdebugger.frame.XValueNode
 import com.intellij.xdebugger.frame.XValuePlace
 import org.dasm.debug.vice.ViceMonitorClient
 
-/** Registers and a little memory, read from VICE when it stops. */
-class DasmMachineState(val registers: Map<String, Int>, val zeroPage: ByteArray, val stack: ByteArray) {
+/** Registers and the 64 KB the CPU sees, read from VICE when it stops. */
+class DasmMachineState(val registers: Map<String, Int>, val memory: ByteArray) {
+    val zeroPage: ByteArray get() = memory.copyOfRange(0x0000, 0x0100)
+    val stack: ByteArray get() = memory.copyOfRange(0x0100, 0x0200)
+
     companion object {
-        /** Reads what the CPU sees (bank `cpu`): registers, $0000-$00ff, $0100-$01ff. */
-        fun read(client: ViceMonitorClient) = DasmMachineState(
-            client.registers(),
-            client.readMemory(0x0000, 0x00ff, bank = 0),
-            client.readMemory(0x0100, 0x01ff, bank = 0),
-        )
+        /** Reads registers and all memory of bank `cpu` (one request, ~1 ms). */
+        fun read(client: ViceMonitorClient) = DasmMachineState(client.registers(), client.readMemory(0x0000, 0xffff, bank = 0))
+
+        val EMPTY = DasmMachineState(emptyMap(), ByteArray(0x10000))
     }
 }
 
 /** One frame: a source line (null if unknown), the address shown with it, and a note ("macro call", "JSR", …). */
 class DasmFrameInfo(val position: XSourcePosition?, val address: Int, val note: String?)
 
+/**
+ * What the editor shows at the end of lines while stopped ("Show values inline"): the registers at [current], the
+ * line about to run (so the state before it), and the values of the symbols read or written on the lines around it.
+ * [resolve] finds a symbol's address as seen from the PC.
+ */
+class DasmInlineContext(val current: XSourcePosition?, val resolve: (String) -> Int?) {
+    companion object {
+        val NONE = DasmInlineContext(null) { null }
+
+        /** Lines around the current one that get symbol values. */
+        const val AROUND = 10
+    }
+}
+
 /** A stop: [frames] innermost first (the current line, its macro call lines, then callers guessed from the stack). */
-class DasmSuspendContext(frames: List<DasmFrameInfo>, state: DasmMachineState, evaluator: XDebuggerEvaluator) : XSuspendContext() {
-    private val stack = DasmExecutionStack(frames.map { DasmStackFrame(it, state, evaluator) })
+class DasmSuspendContext(
+    frames: List<DasmFrameInfo>,
+    state: DasmMachineState,
+    evaluator: XDebuggerEvaluator,
+    inline: DasmInlineContext = DasmInlineContext.NONE,
+) : XSuspendContext() {
+    private val stack = DasmExecutionStack(frames.map { DasmStackFrame(it, state, evaluator, inline) })
     override fun getActiveExecutionStack(): XExecutionStack = stack
     override fun getExecutionStacks(): Array<XExecutionStack> = arrayOf(stack)
 }
@@ -52,6 +77,7 @@ private class DasmStackFrame(
     private val info: DasmFrameInfo,
     private val state: DasmMachineState,
     private val evaluator: XDebuggerEvaluator,
+    private val inline: DasmInlineContext,
 ) : XStackFrame() {
     override fun getSourcePosition(): XSourcePosition? = info.position
 
@@ -68,13 +94,16 @@ private class DasmStackFrame(
     override fun computeChildren(node: XCompositeNode) {
         val r = state.registers
         val list = XValueChildrenList()
+        val here = listOfNotNull(inline.current)
         for (name in listOf("PC", "A", "X", "Y", "SP")) {
             val v = r[name] ?: continue
-            list.add(name, TextValue(if (name == "PC") "$%04x".format(v) else "$%02x  (%d)".format(v, v)))
+            val shownInline = if (name in setOf("A", "X", "Y")) here else emptyList()
+            list.add(name, TextValue(if (name == "PC") "$%04x".format(v) else "$%02x  (%d)".format(v, v), inline = shownInline))
         }
-        r["FL"]?.let { list.add("FL", TextValue("$%02x  %s".format(it, flags(it)))) }
+        r["FL"]?.let { list.add("FL", TextValue("$%02x  %s".format(it, flags(it)), inline = here)) }
         r["LIN"]?.let { list.add("raster line", TextValue("$%03x  (%d)".format(it, it))) }
         r["CYC"]?.let { list.add("cycle", TextValue(it.toString())) }
+        for ((name, value) in symbolValues()) list.add(name, value)
         val sp = r["SP"]
         if (sp != null) {
             val used = state.stack.copyOfRange((sp + 1).coerceAtMost(0x100), 0x100)
@@ -82,6 +111,32 @@ private class DasmStackFrame(
         }
         list.add("zero page", TextValue("\$00-\$ff", memoryRows(0x0000, state.zeroPage)))
         node.addChildren(list, true)
+    }
+
+    /**
+     * The symbols read or written on the lines around the current one ([DasmInlineOperands]), each with its value
+     * and the lines it is shown on. Listed in Variables too: the IDE shows inline only what the frame lists.
+     */
+    private fun symbolValues(): List<Pair<String, XValue>> {
+        val current = inline.current ?: return emptyList()
+        val document = ReadAction.compute<Document?, RuntimeException> { FileDocumentManager.getInstance().getDocument(current.file) }
+            ?: return emptyList()
+        val lines = ReadAction.compute<List<Pair<Int, String>>, RuntimeException> {
+            val first = (current.line - DasmInlineContext.AROUND).coerceAtLeast(0)
+            val last = (current.line + DasmInlineContext.AROUND).coerceAtMost(document.lineCount - 1)
+            (first..last).map { it to document.getText(TextRange(document.getLineStartOffset(it), document.getLineEndOffset(it))) }
+        }
+        val found = LinkedHashMap<Pair<String, DasmInlineOperands.Kind>, MutableList<XSourcePosition>>()
+        for ((line, text) in lines) {
+            val operand = DasmInlineOperands.of(text) ?: continue
+            if (inline.resolve(operand.name) == null) continue
+            found.getOrPut(operand.name to operand.kind) { mutableListOf() } += XDebuggerUtil.getInstance().createPosition(current.file, line) ?: continue
+        }
+        return found.map { (key, positions) ->
+            val (name, kind) = key
+            val text = DasmInlineOperands.text(kind, state.memory, inline.resolve(name)!!)
+            name to TextValue(text, inline = positions)
+        }
     }
 
     /** `NV-BDIZC` with a letter for each set flag, `.` for each clear one. */
@@ -94,7 +149,18 @@ internal fun memoryRows(start: Int, bytes: ByteArray): List<Pair<String, XValue>
         "$%04x".format((start + i * 16) and 0xffff) to TextValue(row.joinToString(" ") { "%02x".format(it) })
     }
 
-internal class TextValue(private val text: String, private val children: List<Pair<String, XValue>> = emptyList()) : XValue() {
+/** A value shown as [text]; also at the end of the [inline] source lines while stopped. */
+internal class TextValue(
+    private val text: String,
+    private val children: List<Pair<String, XValue>> = emptyList(),
+    private val inline: List<XSourcePosition> = emptyList(),
+) : XValue() {
+    override fun computeInlineDebuggerData(callback: XInlineDebuggerDataCallback): ThreeState {
+        if (inline.isEmpty()) return ThreeState.NO
+        inline.forEach(callback::computed)
+        return ThreeState.YES
+    }
+
     override fun computePresentation(node: XValueNode, place: XValuePlace) {
         node.setPresentation(null, null, text, children.isNotEmpty())
     }

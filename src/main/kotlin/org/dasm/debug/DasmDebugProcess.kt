@@ -317,7 +317,7 @@ class DasmDebugProcess(
             handler.print("Debugger error at $%04x: $e\n".format(pc), ProcessOutputTypes.STDERR)
             shown = emptyList()
             shownPc = pc
-            DasmSuspendContext(listOf(DasmFrameInfo(null, pc, "error")), DasmMachineState(emptyMap(), ByteArray(0x100), ByteArray(0x100)), DasmEvaluator(symbols, pc, ::readMemoryAsync))
+            DasmSuspendContext(listOf(DasmFrameInfo(null, pc, "error")), DasmMachineState.EMPTY, DasmEvaluator(symbols, pc, ::readMemoryAsync))
         }
         if (hit != null && !session.breakpointReached(hit, null, context)) return false
         if (hit == null) session.positionReached(context)
@@ -340,7 +340,8 @@ class DasmDebugProcess(
         val infos = shown.reversed().mapIndexed { i, line ->
             DasmFrameInfo(position(line), pc, if (i == 0) (if (accessor.isNotEmpty()) "next instruction" else null) else "macro call")
         }.ifEmpty { listOf(DasmFrameInfo(null, pc, if (accessor.isNotEmpty()) "next instruction" else null)) }
-        return DasmSuspendContext(accessor + infos + callerFrames(c, l, state), state, DasmEvaluator(symbols, pc, ::readMemoryAsync))
+        val inline = DasmInlineContext(shown.lastOrNull()?.let(::position)) { name -> symbols?.resolve(name, pc) }
+        return DasmSuspendContext(accessor + infos + callerFrames(c, l, state), state, DasmEvaluator(symbols, pc, ::readMemoryAsync), inline)
     }
 
     /**
