@@ -34,34 +34,43 @@ import org.dasm.resolve.DasmResolver
  * alarms.
  */
 
-/** A symbol that resolves to no definition. */
+/** A symbol that resolves to no definition; the fix creates the label below the use. */
 class DasmUnresolvedSymbolInspection : LocalInspectionTool() {
     override fun buildVisitor(holder: ProblemsHolder, isOnTheFly: Boolean): PsiElementVisitor = object : PsiElementVisitor() {
         override fun visitElement(element: PsiElement) {
-            if (element !is DasmSymbolRef) return
+            if (element !is DasmSymbolRef || !isUnresolved(element)) return
             val name = element.text
-            if (name.lowercase() in REGISTERS || DasmNames.isSpecial(name)) return
-            if (testsExistence(element) || touchesMacroArgument(element)) return
-            if (DasmNames.isGlobal(name) && DasmFiles.looksLikeLibrary(element.containingFile)) return
-            val reference = element.reference as? PsiPolyVariantReference ?: return
-            if (reference.multiResolve(false).isNotEmpty()) return
-            holder.registerProblem(element, "Unresolved symbol '$name'", ProblemHighlightType.LIKE_UNKNOWN_SYMBOL)
+            val fixes = if (DasmNames.isValidName(name)) arrayOf(DasmCreateLabelFix(element)) else emptyArray()
+            holder.registerProblem(element, "Unresolved symbol '$name'", ProblemHighlightType.LIKE_UNKNOWN_SYMBOL, *fixes)
         }
     }
 
-    private companion object {
+    companion object {
+        /**
+         * A reference the inspection reports: resolves to nothing, and isn't one of the cases dasm allows but
+         * resolution can't follow. Also used by completion of label names at column 0.
+         */
+        fun isUnresolved(ref: DasmSymbolRef): Boolean {
+            val name = ref.text
+            if (name.lowercase() in REGISTERS || DasmNames.isSpecial(name)) return false
+            if (testsExistence(ref) || touchesMacroArgument(ref)) return false
+            if (DasmNames.isGlobal(name) && DasmFiles.looksLikeLibrary(ref.containingFile)) return false
+            val reference = ref.reference as? PsiPolyVariantReference ?: return false
+            return reference.multiResolve(false).isEmpty()
+        }
+
         /** Register operands: `asl a`, `lda foo,x`, `lda (ptr),y`. */
-        val REGISTERS = setOf("a", "x", "y")
+        private val REGISTERS = setOf("a", "x", "y")
 
         /** An operand of IFCONST / IFNCONST / IFNDEF: it asks whether the symbol exists. */
-        fun testsExistence(ref: DasmSymbolRef): Boolean {
+        private fun testsExistence(ref: DasmSymbolRef): Boolean {
             val block = (ref.parent as? DasmOperands)?.parent as? DasmIfBlock ?: return false
             val directive = block.node.findChildByType(DasmTypes.DIRECTIVE)?.text?.lowercase()?.removePrefix(".")
             return directive == "ifconst" || directive == "ifnconst" || directive == "ifndef"
         }
 
         /** Part of a name built with a macro argument (`foo{1}`, `{1}bar`). */
-        fun touchesMacroArgument(ref: DasmSymbolRef): Boolean =
+        private fun touchesMacroArgument(ref: DasmSymbolRef): Boolean =
             PsiTreeUtil.nextLeaf(ref).elementType == DasmTypes.MACRO_ARG || PsiTreeUtil.prevLeaf(ref).elementType == DasmTypes.MACRO_ARG
     }
 }

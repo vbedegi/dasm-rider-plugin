@@ -7,6 +7,7 @@ import com.intellij.codeInsight.completion.CompletionResultSet
 import com.intellij.codeInsight.completion.CompletionType
 import com.intellij.codeInsight.lookup.LookupElementBuilder
 import com.intellij.icons.AllIcons
+import com.intellij.openapi.util.text.StringUtil
 import com.intellij.patterns.PlatformPatterns.psiElement
 import com.intellij.psi.PsiElement
 import com.intellij.psi.util.PsiTreeUtil
@@ -14,22 +15,74 @@ import com.intellij.util.ProcessingContext
 import org.dasm.lexer.DasmKeywords
 import org.dasm.psi.DasmAssignment
 import org.dasm.psi.DasmFile
+import org.dasm.inspection.DasmUnresolvedSymbolInspection
 import org.dasm.psi.DasmInstruction
+import org.dasm.psi.DasmLabelDef
 import org.dasm.psi.DasmLabelKind
 import org.dasm.psi.DasmMacroRef
+import org.dasm.psi.DasmNames
 import org.dasm.psi.DasmOperands
 import org.dasm.psi.DasmSymbolRef
 import org.dasm.psi.DasmTypes
+import org.dasm.resolve.DasmFileIndex
 import org.dasm.resolve.DasmResolver
 
 /**
- * Completion: symbols in operands, mnemonics / directives / macros at the start of a statement.
+ * Completion: symbols in operands, mnemonics / directives / macros at the start of a statement, and at column 0
+ * the names of undefined symbols that a label there would define.
  * What is offered follows dasm's scoping, as resolution does ([DasmResolver]).
  */
 class DasmCompletionContributor : CompletionContributor() {
     init {
         extend(CompletionType.BASIC, psiElement().withParent(DasmSymbolRef::class.java), SymbolProvider)
         extend(CompletionType.BASIC, psiElement().withParent(DasmMacroRef::class.java), StatementProvider)
+        extend(CompletionType.BASIC, psiElement().withParent(DasmLabelDef::class.java), LabelProvider)
+    }
+
+    /**
+     * At column 0: names used but not defined (as reported by [DasmUnresolvedSymbolInspection]) that a label here
+     * would define. Global names used in this file or the files assembled with it; `.local` names used in the same
+     * SUBROUTINE block; `name$` names used in the same scope.
+     */
+    private object LabelProvider : CompletionProvider<CompletionParameters>() {
+        override fun addCompletions(parameters: CompletionParameters, context: ProcessingContext, result: CompletionResultSet) {
+            val def = parameters.position.parent as? DasmLabelDef ?: return
+            val file = def.containingFile as? DasmFile ?: return
+            val set = result.withPrefixMatcher(typedPrefix(parameters))
+            val index = DasmFileIndex.of(file)
+            val macro = DasmFileIndex.enclosingMacro(def)
+            val start = def.textRange.startOffset
+            val localScope = index.localScope(macro, start)
+            // The label being typed starts a `name$` scope of its own: a `name$` label here belongs to the scope
+            // before it, as do the uses that only the typed label separates from it.
+            val dollarScope = index.dollarScope(macro, start - 1)
+            fun fits(ref: DasmSymbolRef): Boolean {
+                val refMacro = DasmFileIndex.enclosingMacro(ref)
+                val offset = ref.textRange.startOffset
+                return when (DasmNames.kind(ref.text)) {
+                    DasmNames.Kind.GLOBAL -> true
+                    DasmNames.Kind.LOCAL -> index.localScope(refMacro, offset) == localScope
+                    DasmNames.Kind.DOLLAR -> index.dollarScope(refMacro, offset).let { it == dollarScope || it.macro == macro && it.start == start }
+                }
+            }
+
+            val offered = mutableSetOf<String>()
+            fun offer(ref: DasmSymbolRef, where: String) {
+                val name = ref.text
+                if (!DasmNames.isValidName(name) || !offered.add(name)) return
+                set.addElement(LookupElementBuilder.create(name).withTypeText("undefined, used in $where"))
+            }
+            fun line(ref: DasmSymbolRef) = StringUtil.offsetToLineNumber(ref.containingFile.text, ref.textOffset) + 1
+
+            for (ref in PsiTreeUtil.findChildrenOfType(file, DasmSymbolRef::class.java)) {
+                if (fits(ref) && DasmUnresolvedSymbolInspection.isUnresolved(ref)) offer(ref, "line ${line(ref)}")
+            }
+            for (other in DasmResolver.assemblyFiles(file)) {
+                for (ref in PsiTreeUtil.findChildrenOfType(other, DasmSymbolRef::class.java)) {
+                    if (DasmNames.isGlobal(ref.text) && DasmUnresolvedSymbolInspection.isUnresolved(ref)) offer(ref, "${other.name}:${line(ref)}")
+                }
+            }
+        }
     }
 
     /** Labels and constants visible at the operand. */

@@ -96,4 +96,43 @@ class DasmCompletionTest : BasePlatformTestCase() {
         assertContainsElements(items, "start")
         assertDoesntContain(items, "lda", "rts")
     }
+
+    // ---- column 0: names used but not defined
+
+    private fun completeLabel(text: String, expected: String) {
+        myFixture.configureByText("main.asm", "        processor 6502\n$text")
+        myFixture.completeBasic()
+        myFixture.checkResult("        processor 6502\n$expected")
+    }
+
+    fun testUndefinedNameAtColumnZero() = completeLabel(
+        "start   jmp non_existing\n        nop\nnon_<caret>\n",
+        "start   jmp non_existing\n        nop\nnon_existing<caret>\n",
+    )
+
+    fun testOnlyUndefinedNamesAtColumnZero() {
+        val items = complete("        processor 6502\nstart   jmp missing\n        jsr start\n        lda other\n<caret>\n")
+        assertSameElements(items, "missing", "other")
+    }
+
+    fun testUndefinedLocalOfTheSameSubroutineOnly() = completeLabel(
+        "one     subroutine\n        bne .first\ntwo     subroutine\n        bne .second\n.<caret>\n",
+        "one     subroutine\n        bne .first\ntwo     subroutine\n        bne .second\n.second<caret>\n",
+    )
+
+    fun testUndefinedDollarLabelOfTheSameScopeOnly() {
+        val items = complete("        processor 6502\nfirst\n        bne 1$\nsecond\n        bne 2$\n<caret>\n")
+        assertEquals(listOf("2$"), items)
+    }
+
+    fun testUndefinedNameFromIncludedFile() {
+        myFixture.addFileToProject("defs.inc", "        jmp helper\n")
+        completeLabel("        include \"defs.inc\"\nhel<caret>\n", "        include \"defs.inc\"\nhelper<caret>\n")
+    }
+
+    /** Not where a statement or an operand goes. */
+    fun testNoUndefinedNamesInOperand() {
+        val items = complete("        processor 6502\nstart   jmp missing\n        jmp <caret>\n")
+        assertDoesntContain(items, "missing")
+    }
 }

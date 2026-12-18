@@ -68,6 +68,39 @@ class DasmInspectionsTest : BasePlatformTestCase() {
             "        mac twice\n.l      nop\n        endm\n",
     )
 
+    /** Applies "Create label" on the use at the caret; [expected] includes the caret after the new label. */
+    private fun createLabel(text: String, expected: String) {
+        myFixture.configureByText("main.asm", "        processor 6502\n$text")
+        myFixture.launchAction(myFixture.findSingleIntention("Create label"))
+        myFixture.checkResult("        processor 6502\n$expected")
+    }
+
+    fun testCreateLabelBelowTheUse() = createLabel(
+        "start   jmp non_<caret>existing\n        nop\n",
+        "start   jmp non_existing\nnon_existing<caret>\n        nop\n",
+    )
+
+    fun testCreateLabelWithColonLikeTheFile() = createLabel(
+        "start:  jmp done\nloop:   jmp ne<caret>xt\n",
+        "start:  jmp done\nloop:   jmp next\nnext:<caret>\n",
+    )
+
+    /** Locals follow the file's locals: no colon here, though the globals have one. */
+    fun testCreateLocalLabel() = createLabel(
+        "start:  subroutine\n.wait   dey\n        bne .do<caret>ne\n        rts\n",
+        "start:  subroutine\n.wait   dey\n        bne .done\n.done<caret>\n        rts\n",
+    )
+
+    fun testCreateLabelOnLastLineWithoutNewline() = createLabel(
+        "        jmp now<caret>here",
+        "        jmp nowhere\nnowhere<caret>",
+    )
+
+    fun testNoCreateLabelForDefinedSymbol() {
+        myFixture.configureByText("main.asm", "        processor 6502\nstart   jmp st<caret>art\n")
+        assertEmpty(myFixture.filterAvailableIntentions("Create label"))
+    }
+
     /** The user's real sources assemble without errors, so none of the warnings may appear there. */
     fun testNoWarningsOnRealSources() {
         val root = myFixture.copyDirectoryToProject("real", "real")

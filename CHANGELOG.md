@@ -4,6 +4,11 @@ All notable changes to the dasm plugin. Format: [Keep a Changelog](https://keepa
 
 ## Unreleased
 
+### Added
+
+- "Create label" quick fix (Alt+Enter) on an undefined symbol: adds the label on a new line right below the use, with a colon if the file's labels have one.
+- Completion at column 0 offers the names used but not defined in that scope (global names, `.local` names of the same SUBROUTINE, `name$` names of the same scope).
+
 ### Fixed
 
 - A macro call with a label in front (`.done  popregs`) is recognised as a macro call: breakpoints, cycle counts and the debugger's current line no longer land on the first lines of the file there.
