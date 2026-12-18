@@ -108,6 +108,46 @@ class DasmInspectionsTest : BasePlatformTestCase() {
         assertEmpty(myFixture.filterAvailableIntentions("Create label"))
     }
 
+    /** The "Change to" fixes offered at the caret, in order. */
+    private fun changeTo(text: String): List<String> {
+        myFixture.configureByText("main.asm", "        processor 6502\n$text")
+        return myFixture.availableIntentions.map { it.text }.filter { it.startsWith("Change to") }
+    }
+
+    private fun applyChangeTo(text: String, fix: String, expected: String) {
+        myFixture.configureByText("main.asm", "        processor 6502\n$text")
+        myFixture.launchAction(myFixture.findSingleIntention(fix))
+        myFixture.checkResult("        processor 6502\n$expected")
+    }
+
+    fun testChangeToSimilarLabel() = applyChangeTo(
+        "loop    dex\n        bne lop<caret>\n", "Change to 'loop'", "loop    dex\n        bne loop\n",
+    )
+
+    fun testChangeToDifferentCase() = assertEquals(
+        listOf("Change to 'Screen'"), changeTo("Screen  = \$0c00\n        sta scre<caret>en\n"),
+    )
+
+    fun testNoChangeToLocalOfAnotherSubroutine() = assertEmpty(
+        changeTo("one     subroutine\n.loop   dex\ntwo     subroutine\n        bne .lo<caret>p\n"),
+    )
+
+    fun testNoChangeToFarName() = assertEmpty(changeTo("loop    dex\n        bne xyz<caret>zy\n"))
+
+    fun testChangeToMnemonic() = applyChangeTo("        ld<caret>aa #1\n", "Change to 'lda'", "        lda #1\n")
+
+    fun testChangeToMnemonicKeepsUpperCase() = applyChangeTo("        LD<caret>AA #1\n", "Change to 'LDA'", "        LDA #1\n")
+
+    /** At most three, documented opcodes first: `stz` (65C02) is as close but left out. */
+    fun testChangeToDocumentedMnemonicsFirst() = assertSameElements(
+        changeTo("        st<caret>b \$10\n"), "Change to 'sta'", "Change to 'stx'", "Change to 'sty'",
+    )
+
+    fun testChangeToMacroOrDirective() {
+        assertContainsElements(changeTo("        mac setptr\n        endm\n        setp<caret>rt\n"), "Change to 'setptr'")
+        assertContainsElements(changeTo("        inl<caret>cude \"x.inc\"\n"), "Change to 'include'")
+    }
+
     /** The user's real sources assemble without errors, so none of the warnings may appear there. */
     fun testNoWarningsOnRealSources() {
         val root = myFixture.copyDirectoryToProject("real", "real")

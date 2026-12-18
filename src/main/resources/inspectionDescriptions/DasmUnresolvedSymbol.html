@@ -5,5 +5,6 @@ Reports a symbol that is defined nowhere in this file, the files it includes, or
 <p>Not reported: the register operands <code>a</code>, <code>x</code>, <code>y</code>; operands of IFCONST, IFNCONST and IFNDEF;
 names built with a macro argument (<code>foo{1}</code>); global symbols in an include file that no file includes and that has
 no PROCESSOR line. Symbols defined on the dasm command line (<code>-D</code>) are not known and are reported.</p>
+<p>Quick fixes: change to a similar name visible there (a typo or a different case), or create the label on a new line below the use.</p>
 </body>
 </html>

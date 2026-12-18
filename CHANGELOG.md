@@ -8,6 +8,8 @@ All notable changes to the dasm plugin. Format: [Keep a Changelog](https://keepa
 
 - "Create label" quick fix (Alt+Enter) on an undefined symbol: adds the label on a new line right below the use, with a colon if the file's labels have one.
 - Completion at column 0 offers the names used but not defined in that scope (global names, `.local` names of the same SUBROUTINE, `name$` names of the same scope).
+- "Change to '…'" quick fixes for typos: on an undefined symbol, similar names visible there (also a different case); on an unknown instruction, similar mnemonics, directives and macros (`ldaa` → `lda`, the typed case kept).
+- Alt+Enter on a number converts it to hex, decimal or binary (`255` ↔ `$ff` ↔ `%11111111`), same value; hex digit case from the code style, or the file's own.
 
 ### Fixed
 

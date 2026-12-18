@@ -17,12 +17,15 @@ object DasmKeywords {
         "repeat", "repend", "echo", "processor", "incbin", "incdir",
     )
 
-    val MNEMONICS: Set<String> = setOf(
-        // 6502, documented
+    /** 6502, documented. */
+    val DOCUMENTED_MNEMONICS: Set<String> = setOf(
         "adc", "and", "asl", "bcc", "bcs", "beq", "bit", "bmi", "bne", "bpl", "brk", "bvc", "bvs", "clc",
         "cld", "cli", "clv", "cmp", "cpx", "cpy", "dec", "dex", "dey", "eor", "inc", "inx", "iny", "jmp",
         "jsr", "lda", "ldx", "ldy", "lsr", "nop", "ora", "pha", "php", "pla", "plp", "rol", "ror", "rti",
         "rts", "sbc", "sec", "sed", "sei", "sta", "stx", "sty", "tax", "tay", "tsx", "txa", "txs", "tya",
+    )
+
+    val MNEMONICS: Set<String> = DOCUMENTED_MNEMONICS + setOf(
         // 6502, undocumented (dasm names)
         "anc", "ane", "arr", "asr", "dcp", "isb", "las", "lax", "lxa", "rla", "rra", "sax", "sbx", "sha",
         "shs", "shx", "shy", "slo", "sre",

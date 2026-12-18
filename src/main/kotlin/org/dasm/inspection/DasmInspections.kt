@@ -34,14 +34,15 @@ import org.dasm.resolve.DasmResolver
  * alarms.
  */
 
-/** A symbol that resolves to no definition; the fix creates the label below the use. */
+/** A symbol that resolves to no definition; fixes change it to a similar visible name or create the label. */
 class DasmUnresolvedSymbolInspection : LocalInspectionTool() {
     override fun buildVisitor(holder: ProblemsHolder, isOnTheFly: Boolean): PsiElementVisitor = object : PsiElementVisitor() {
         override fun visitElement(element: PsiElement) {
             if (element !is DasmSymbolRef || !isUnresolved(element)) return
             val name = element.text
-            val fixes = if (DasmNames.isValidName(name)) arrayOf(DasmCreateLabelFix(element)) else emptyArray()
-            holder.registerProblem(element, "Unresolved symbol '$name'", ProblemHighlightType.LIKE_UNKNOWN_SYMBOL, *fixes)
+            val fixes = DasmSimilarNames.forSymbol(element).map { DasmChangeToFix(element, it) } +
+                listOfNotNull(if (DasmNames.isValidName(name)) DasmCreateLabelFix(element) else null)
+            holder.registerProblem(element, "Unresolved symbol '$name'", ProblemHighlightType.LIKE_UNKNOWN_SYMBOL, *fixes.toTypedArray<com.intellij.codeInspection.LocalQuickFix>())
         }
     }
 
@@ -75,7 +76,7 @@ class DasmUnresolvedSymbolInspection : LocalInspectionTool() {
     }
 }
 
-/** A statement word that is neither a mnemonic, a directive nor a known macro. */
+/** A statement word that is neither a mnemonic, a directive nor a known macro; fixes suggest similar ones. */
 class DasmUnknownInstructionInspection : LocalInspectionTool() {
     override fun buildVisitor(holder: ProblemsHolder, isOnTheFly: Boolean): PsiElementVisitor = object : PsiElementVisitor() {
         override fun visitElement(element: PsiElement) {
@@ -84,7 +85,8 @@ class DasmUnknownInstructionInspection : LocalInspectionTool() {
             if (DasmFiles.looksLikeLibrary(file) || DasmFiles.usesOtherProcessor(file)) return
             val reference = element.reference as? PsiPolyVariantReference ?: return
             if (reference.multiResolve(false).isNotEmpty()) return
-            holder.registerProblem(element, "Unknown instruction or macro '${element.text}'", ProblemHighlightType.LIKE_UNKNOWN_SYMBOL)
+            val fixes = DasmSimilarNames.forInstruction(element).map { DasmChangeToFix(element, it) }
+            holder.registerProblem(element, "Unknown instruction or macro '${element.text}'", ProblemHighlightType.LIKE_UNKNOWN_SYMBOL, *fixes.toTypedArray<com.intellij.codeInspection.LocalQuickFix>())
         }
     }
 }

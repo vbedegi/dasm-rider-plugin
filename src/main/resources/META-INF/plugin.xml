@@ -48,6 +48,24 @@
         <localInspection language="dasm" shortName="DasmDuplicateLabel" displayName="Duplicate label"
                          groupName="dasm" enabledByDefault="true" level="WARNING"
                          implementationClass="org.dasm.inspection.DasmDuplicateLabelInspection"/>
+        <intentionAction>
+            <language>dasm</language>
+            <className>org.dasm.intention.DasmToHexIntention</className>
+            <category>dasm</category>
+            <skipBeforeAfter>true</skipBeforeAfter>
+        </intentionAction>
+        <intentionAction>
+            <language>dasm</language>
+            <className>org.dasm.intention.DasmToDecimalIntention</className>
+            <category>dasm</category>
+            <skipBeforeAfter>true</skipBeforeAfter>
+        </intentionAction>
+        <intentionAction>
+            <language>dasm</language>
+            <className>org.dasm.intention.DasmToBinaryIntention</className>
+            <category>dasm</category>
+            <skipBeforeAfter>true</skipBeforeAfter>
+        </intentionAction>
         <codeInsight.declarativeInlayProvider language="dasm" providerId="dasm.cycles" group="OTHER_GROUP"
                                               isEnabledByDefault="true" bundle="messages.DasmBundle"
                                               nameKey="inlay.cycles.name" descriptionKey="inlay.cycles.description"
