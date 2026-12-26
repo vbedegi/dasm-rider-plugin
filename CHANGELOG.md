@@ -4,6 +4,8 @@ All notable changes to the dasm plugin. Format: [Keep a Changelog](https://keepa
 
 ## Unreleased
 
+## 0.1.6 - 2026-12-26
+
 ### Added
 
 - Memory tab, Charset view: the grid size (columns × rows, e.g. 32 × 8, or 40 × 25 for a whole bitmap) and the order of the characters (by rows or by columns) can be set; the lines between the characters can be switched off (Gaps).
