@@ -5,6 +5,7 @@ import com.intellij.openapi.editor.colors.EditorColorsManager
 import com.intellij.openapi.editor.colors.EditorFontType
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.ui.JBColor
+import com.intellij.ui.JBIntSpinner
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBScrollPane
@@ -12,6 +13,7 @@ import com.intellij.ui.components.JBTabbedPane
 import com.intellij.ui.components.JBTextField
 import com.intellij.ui.table.JBTable
 import com.intellij.util.ui.JBUI
+import com.intellij.util.ui.WrapLayout
 import org.dasm.debug.DasmAccess
 import javax.swing.JMenuItem
 import javax.swing.JPopupMenu
@@ -21,6 +23,8 @@ import java.awt.Dimension
 import java.awt.FlowLayout
 import java.awt.Font
 import java.awt.Graphics
+import java.awt.event.ComponentAdapter
+import java.awt.event.ComponentEvent
 import java.awt.event.MouseEvent
 import java.awt.image.BufferedImage
 import java.util.BitSet
@@ -45,9 +49,9 @@ interface DasmMemorySource {
 /**
  * The Memory tab of a dasm debug session: a hex view of a whole bank with the bytes changed since
  * the previous stop highlighted, and a character set view. Filled at every stop ([stopped]); while the program runs
- * it keeps the last stop's data ([running]). Call from any thread.
+ * it keeps the last stop's data ([running]). Call from any thread. What the user sets is kept in [settings].
  */
-class DasmMemoryView(private val source: DasmMemorySource) : JPanel(BorderLayout()) {
+class DasmMemoryView(private val source: DasmMemorySource, private val settings: DasmMemorySettings.Values) : JPanel(BorderLayout()) {
     private val hex = HexPanel()
     private val charset = CharsetPanel()
     private var stopped = false
@@ -56,6 +60,8 @@ class DasmMemoryView(private val source: DasmMemorySource) : JPanel(BorderLayout
         val tabs = JBTabbedPane()
         tabs.addTab("Hex", hex)
         tabs.addTab("Charset", charset)
+        tabs.indexOfTab(settings.view.orEmpty()).takeIf { it >= 0 }?.let { tabs.selectedIndex = it }
+        tabs.addChangeListener { settings.view = tabs.getTitleAt(tabs.selectedIndex) }
         add(tabs, BorderLayout.CENTER)
     }
 
@@ -75,8 +81,11 @@ class DasmMemoryView(private val source: DasmMemorySource) : JPanel(BorderLayout
 
     private fun monospaced(): Font = EditorColorsManager.getInstance().globalScheme.getFont(EditorFontType.PLAIN)
 
-    private fun toolbar(vararg components: JComponent) = JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(6), JBUI.scale(2))).apply {
+    private fun toolbar(vararg components: JComponent) = JPanel(WrapLayout(FlowLayout.LEFT, JBUI.scale(6), JBUI.scale(2))).apply {
         components.forEach { add(it) }
+        addComponentListener(object : ComponentAdapter() {
+            override fun componentResized(e: ComponentEvent) = revalidate() // the number of lines depends on the width
+        })
     }
 
     // ---------------------------------------------------------------- hex
@@ -87,6 +96,9 @@ class DasmMemoryView(private val source: DasmMemorySource) : JPanel(BorderLayout
         private val statusLabel = JBLabel()
         private var snapshot: DasmMemorySnapshot? = null
         private var changed = BitSet()
+
+        /** The address saved in an earlier session still has to be scrolled to. */
+        private var restoreAddress = !settings.hexAddress.isNullOrBlank()
 
         private val rows = 0x10000 / DasmHexText.BYTES_PER_ROW
         private val model = object : AbstractTableModel() {
@@ -139,9 +151,18 @@ class DasmMemoryView(private val source: DasmMemorySource) : JPanel(BorderLayout
 
         init {
             add(toolbar(JBLabel("Address:"), address, JBLabel("Bank:"), bank, statusLabel), BorderLayout.NORTH)
-            add(JBScrollPane(table), BorderLayout.CENTER)
+            val scroll = JBScrollPane(table)
+            add(scroll, BorderLayout.CENTER)
+            address.text = settings.hexAddress.orEmpty()
+            bank.selectedItem = settings.hexBank // ignored if it isn't in the list
             address.addActionListener { jump() }
-            bank.addActionListener { refresh() }
+            bank.addActionListener {
+                settings.hexBank = bank.item
+                refresh()
+            }
+            scroll.viewport.addComponentListener(object : ComponentAdapter() {
+                override fun componentResized(e: ComponentEvent) = restorePosition()
+            })
             table.componentPopupMenu = JPopupMenu().apply {
                 for ((label, access) in listOf("Stop on Write" to DasmAccess.WRITE, "Stop on Read" to DasmAccess.READ, "Stop on Read or Write" to DasmAccess.ANY)) {
                     add(JMenuItem(label).apply { addActionListener { watchSelection(access) } })
@@ -168,6 +189,7 @@ class DasmMemoryView(private val source: DasmMemorySource) : JPanel(BorderLayout
                         changed = now.changedSince(previous)
                         model.fireTableRowsUpdated(0, rows - 1)
                         status(if (changed.isEmpty) "" else "${changed.cardinality()} byte(s) changed since the previous stop")
+                        restorePosition()
                     }.onFailure { status(it.message ?: it.toString()) }
                 }
             }
@@ -184,12 +206,19 @@ class DasmMemoryView(private val source: DasmMemorySource) : JPanel(BorderLayout
             status("Watchpoint added: $%04x%s (%s)".format(start, if (end > start) "-$%04x".format(end) else "", access.label))
         }
 
+        /** Once per session, when there is data and the table has a size to scroll in. */
+        private fun restorePosition() {
+            if (restoreAddress && snapshot != null && (table.parent?.height ?: 0) > 0) jump()
+        }
+
         private fun jump() {
+            restoreAddress = false
             val target = try {
                 source.address(address.text)
             } catch (e: IllegalArgumentException) {
                 return status(e.message ?: "Bad address")
             }
+            settings.hexAddress = address.text.trim()
             val row = target / DasmHexText.BYTES_PER_ROW
             table.changeSelection(row, target % DasmHexText.BYTES_PER_ROW + 1, false, false)
             table.scrollRectToVisible(table.getCellRect(minOf(row + 8, rows - 1), 0, true))
@@ -201,10 +230,17 @@ class DasmMemoryView(private val source: DasmMemorySource) : JPanel(BorderLayout
     // ---------------------------------------------------------------- charset
 
     private inner class CharsetPanel : JPanel(BorderLayout()) {
-        private val address = JBTextField(14).apply { toolTipText = "Address of the character set (2 KB), e.g. \$2000 or charset00 (Enter)" }
-        private val followTed = JBCheckBox("Follow TED", true).apply { toolTipText = "Use the character set the TED shows (\$ff13, \$ff12, \$ff07)" }
+        private val address = JBTextField(14).apply { toolTipText = "Address of the character set or bitmap, e.g. \$2000 or charset00 (Enter)" }
+        private val followTed = JBCheckBox("Follow TED", settings.charsetFollowTed).apply { toolTipText = "Use the character set the TED shows (\$ff13, \$ff12, \$ff07)" }
         private val multicolor = JBCheckBox("Multicolor")
-        private val zoom = ComboBox(arrayOf(1, 2, 3, 4)).apply { selectedItem = 3 }
+        private val zoom = ComboBox(arrayOf(1, 2, 3, 4)).apply { selectedItem = settings.charsetZoom.coerceIn(1, 4) }
+        private val columns = gridSpinner(settings.charsetColumns, "Characters per row of the grid")
+        private val rows = gridSpinner(settings.charsetRows, "Characters per column of the grid")
+        private val gaps = JBCheckBox("Gaps", settings.charsetGaps).apply { toolTipText = "A line between the characters; off shows a bitmap as one picture" }
+        private val order = ComboBox(DasmCharsetOrder.entries.toTypedArray()).apply {
+            selectedItem = settings.charsetOrder
+            toolTipText = "Rows: the next character is to the right; Columns: the next character is below"
+        }
         private val statusLabel = JBLabel()
         private var bytes: ByteArray? = null
         private var base = 0
@@ -222,25 +258,62 @@ class DasmMemoryView(private val source: DasmMemorySource) : JPanel(BorderLayout
             override fun getPreferredSize(): Dimension = image?.let { Dimension(it.width, it.height) } ?: Dimension(0, 0)
 
             override fun getToolTipText(event: MouseEvent): String? {
-                val code = DasmCharset.glyphAt(event.x, event.y, zoom.item ?: 1) ?: return null
-                return "char $%02x (%d) at $%04x".format(code, code, (base + code * 8) and 0xffff)
+                val grid = grid()
+                val code = DasmCharset.glyphAt(event.x, event.y, zoom.item ?: 1, grid, gaps.isSelected) ?: return null
+                return grid.describe(code, base)
             }
         }
 
         init {
-            add(toolbar(JBLabel("Address:"), address, followTed, multicolor, JBLabel("Zoom:"), zoom, statusLabel), BorderLayout.NORTH)
+            add(toolbar(JBLabel("Address:"), address, followTed, multicolor, JBLabel("Zoom:"), zoom, JBLabel("Grid:"), columns, JBLabel("×"), rows, JBLabel("Order:"), order, gaps, statusLabel), BorderLayout.NORTH)
             add(JBScrollPane(canvas), BorderLayout.CENTER)
             statusLabel.foreground = JBColor.GRAY
-            address.addActionListener { refresh() }
-            followTed.addActionListener { syncFollow(); refresh() }
-            multicolor.addActionListener { redraw() }
-            zoom.addActionListener { redraw() }
+            restoreManual()
+            address.addActionListener { saveManual(); refresh() }
+            followTed.addActionListener {
+                settings.charsetFollowTed = followTed.isSelected
+                if (followTed.isSelected) saveManual() else restoreManual()
+                syncFollow()
+                redraw()
+                refresh()
+            }
+            multicolor.addActionListener { saveManual(); redraw() }
+            zoom.addActionListener { settings.charsetZoom = zoom.item ?: 1; redraw() }
+            columns.addChangeListener { settings.charsetColumns = columns.number; resized() }
+            rows.addChangeListener { settings.charsetRows = rows.number; resized() }
+            gaps.addActionListener { settings.charsetGaps = gaps.isSelected; redraw() }
+            order.addActionListener { settings.charsetOrder = order.item ?: DasmCharsetOrder.ROWS; redraw() }
             syncFollow()
             status("Not stopped yet")
         }
 
         fun status(text: String) {
             statusLabel.text = text
+        }
+
+        private fun gridSpinner(value: Int, tooltip: String) =
+            JBIntSpinner(value.coerceIn(1, DasmCharsetGrid.MAX_SIDE), 1, DasmCharsetGrid.MAX_SIDE).apply { toolTipText = tooltip }
+
+        private fun grid() = DasmCharsetGrid(columns.number, rows.number, order.item ?: DasmCharsetOrder.ROWS)
+
+        /** A larger grid needs more memory than was read; while running the new cells stay empty until the next stop. */
+        private fun resized() {
+            redraw()
+            if (grid().bytes > (bytes?.size ?: 0)) refresh()
+        }
+
+        /** Following the TED overwrites the address and the mode, so the user's own are kept apart. */
+        private fun saveManual() {
+            settings.charsetAddress = address.text.trim()
+            settings.charsetMulticolor = multicolor.isSelected
+        }
+
+        /** Without an own address yet, the TED's values stay as the starting point. */
+        private fun restoreManual() {
+            val saved = settings.charsetAddress.orEmpty()
+            if (saved.isEmpty()) return
+            address.text = saved
+            multicolor.isSelected = settings.charsetMulticolor
         }
 
         private fun syncFollow() {
@@ -255,10 +328,11 @@ class DasmMemoryView(private val source: DasmMemorySource) : JPanel(BorderLayout
                     result.onSuccess { regs ->
                         val ted = DasmCharset.ted(regs[0].toInt() and 0xff, regs[0x0b].toInt() and 0xff, regs[0x0c].toInt() and 0xff)
                         onEdt {
+                            if (!followTed.isSelected) return@onEdt // switched off meanwhile
                             address.text = "$%04x".format(ted.address)
                             multicolor.isSelected = ted.multicolor
+                            read(ted.address, if (ted.inRom) "rom" else "cpu")
                         }
-                        read(ted.address, if (ted.inRom) "rom" else "cpu")
                     }.onFailure { e -> onEdt { status(e.message ?: e.toString()) } }
                 }
             } else {
@@ -272,7 +346,7 @@ class DasmMemoryView(private val source: DasmMemorySource) : JPanel(BorderLayout
         }
 
         private fun read(start: Int, bank: String) {
-            val end = minOf(start + DasmCharset.SIZE - 1, 0xffff)
+            val end = grid().end(start)
             source.read(start, end, bank) { result ->
                 onEdt {
                     result.onSuccess {
@@ -287,7 +361,7 @@ class DasmMemoryView(private val source: DasmMemorySource) : JPanel(BorderLayout
 
         private fun redraw() {
             val b = bytes ?: return
-            image = DasmCharset.render(b, multicolor.isSelected, zoom.item ?: 1)
+            image = DasmCharset.render(b, multicolor.isSelected, zoom.item ?: 1, grid(), gaps.isSelected)
             canvas.revalidate()
             canvas.repaint()
         }

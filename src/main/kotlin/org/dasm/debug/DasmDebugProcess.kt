@@ -25,6 +25,7 @@ import com.intellij.xdebugger.evaluation.EvaluationMode
 import com.intellij.xdebugger.evaluation.XDebuggerEditorsProvider
 import com.intellij.xdebugger.frame.XSuspendContext
 import com.intellij.xdebugger.ui.XDebugTabLayouter
+import org.dasm.debug.memory.DasmMemorySettings
 import org.dasm.debug.memory.DasmMemorySource
 import org.dasm.debug.memory.DasmMemoryView
 import org.dasm.debug.DasmStepping.Kind
@@ -94,7 +95,7 @@ class DasmDebugProcess(
         override fun addWatchpoint(start: Int, length: Int, access: DasmAccess) {
             DasmWatchpointType.add(session.project, if (length == 1) "$%04x".format(start) else "$%04x,%d".format(start, length), access)
         }
-    })
+    }, DasmMemorySettings.getInstance(session.project).state)
 
     private val control = DasmRunControl(
         object : DasmRunControl.Vice {

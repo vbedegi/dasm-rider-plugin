@@ -4,6 +4,14 @@ All notable changes to the dasm plugin. Format: [Keep a Changelog](https://keepa
 
 ## Unreleased
 
+### Added
+
+- Memory tab, Charset view: the grid size (columns × rows, e.g. 32 × 8, or 40 × 25 for a whole bitmap) and the order of the characters (by rows or by columns) can be set; the lines between the characters can be switched off (Gaps).
+
+### Changed
+
+- The Memory tab remembers its settings per project: the open view, the hex view's address and bank, the charset view's address, Follow TED, multicolor, zoom, grid and gaps. Switching Follow TED off brings back your own address and mode.
+
 ## 0.1.5 - 2026-12-18
 
 ### Added

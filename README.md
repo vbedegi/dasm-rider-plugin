@@ -33,7 +33,7 @@ Paths to dasm, VICE (e.g. `xplus4.exe`) and yape: Settings → Tools → dasm, o
 - **breakpoints** in the gutter (also inside macros and included files), with log-only and disabled breakpoints;
 - **stepping**: step over (JSR and macro calls), step into, step out, run to cursor, pause; the current line follows the PC through macro expansions;
 - **registers and flags**, **watches** on labels and expressions (`screen+40`, `$d0`, `table,16` for a range);
-- **Memory tab**: a hex view of the whole 64 KB (CPU view, RAM, ROM, I/O) with changed bytes highlighted, and a character set view that follows the TED registers or shows any address (hires / multicolour, zoom);
+- **Memory tab**: a hex view of the whole 64 KB (CPU view, RAM, ROM, I/O) with changed bytes highlighted, and a character set view that follows the TED registers or shows any address (hires / multicolour, zoom, grid size such as 16×16, 32×8 or 40×25 for a whole bitmap, characters by rows or by columns, with or without gaps); the settings are remembered per project;
 - **memory watchpoints**: stop when an address or range is written or read (Run → View Breakpoints → + → dasm Memory Watchpoints, or select bytes in the hex view → right-click → Stop on Write / Read). The stop shows the instruction that did the access.
 
 Tested with VICE 3.9 `xplus4` (Commodore Plus/4). Other VICE emulators speak the same monitor protocol but are untested; the character set view reads the Plus/4's TED registers.

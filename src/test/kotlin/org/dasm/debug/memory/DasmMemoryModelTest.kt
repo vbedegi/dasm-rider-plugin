@@ -1,5 +1,6 @@
 package org.dasm.debug.memory
 
+import com.intellij.util.xmlb.XmlSerializer
 import junit.framework.TestCase
 
 class DasmMemoryModelTest : TestCase() {
@@ -47,7 +48,7 @@ class DasmMemoryModelTest : TestCase() {
     }
 
     fun testRenderedGlyphs() {
-        val set = ByteArray(DasmCharset.SIZE)
+        val set = ByteArray(DasmCharsetGrid().bytes)
         set[1 * 8 + 0] = 0x80.toByte()        // char 1: top-left pixel
         set[17 * 8 + 7] = 0x01                 // char 17 (row 1, column 1): bottom-right pixel
         val zoom = 2
@@ -69,5 +70,97 @@ class DasmMemoryModelTest : TestCase() {
         assertEquals(255, DasmCharset.glyphAt(1 + 15 * cell, 1 + 15 * cell, zoom))
         assertNull(DasmCharset.glyphAt(0, 0, zoom))                     // gap
         assertNull(DasmCharset.glyphAt(16 * cell + 5, 1, zoom))          // outside
+    }
+
+    fun testGridOrder() {
+        val rows = DasmCharsetGrid(32, 8, DasmCharsetOrder.ROWS)
+        assertEquals(listOf(0, 1, 32, 255), listOf(rows.code(0, 0), rows.code(1, 0), rows.code(0, 1), rows.code(31, 7)))
+        val columns = DasmCharsetGrid(32, 8, DasmCharsetOrder.COLUMNS)
+        assertEquals(listOf(0, 8, 1, 255), listOf(columns.code(0, 0), columns.code(1, 0), columns.code(0, 1), columns.code(31, 7)))
+        assertNull(rows.code(32, 0))
+        assertNull(rows.code(0, 8))
+    }
+
+    /** Every cell once, whatever the shape; never more than 64 KB. */
+    fun testGridSizes() {
+        assertEquals(2048, DasmCharsetGrid().bytes)
+        assertEquals(8000, DasmCharsetGrid(40, 25).bytes)
+        assertEquals(0x10000, DasmCharsetGrid(256, 256).bytes)
+        for (order in DasmCharsetOrder.entries) for ((c, r) in listOf(16 to 16, 16 to 4, 40 to 25, 1 to 256, 256 to 1, 256 to 256, 100 to 256)) {
+            val grid = DasmCharsetGrid(c, r, order)
+            val codes = (0 until grid.usedRows).flatMap { y -> (0 until grid.usedColumns).mapNotNull { x -> grid.code(x, y) } }
+            assertEquals("$grid", (0 until grid.bytes / 8).toList(), codes.sorted())
+            assertTrue("$grid", grid.usedColumns * grid.usedRows < DasmCharsetGrid.MAX_CELLS + 256)
+        }
+    }
+
+    /** A 40 × 25 bitmap from an address that isn't aligned to anything. */
+    fun testUnalignedBitmap() {
+        val grid = DasmCharsetGrid(40, 25)
+        val base = 0x2345
+        assertEquals(base + 7999, grid.end(base))
+        val bytes = ByteArray(grid.bytes)
+        bytes[999 * 8 + 7] = 0x01                // the last pixel
+        val image = DasmCharset.render(bytes, multicolor = false, zoom = 1, grid = grid)
+        assertEquals(40 * 9 + 1 to 25 * 9 + 1, image.width to image.height)
+        assertEquals(0xffffff, image.getRGB(39 * 9 + 8, 24 * 9 + 8) and 0xffffff)
+        assertEquals(999, DasmCharset.glyphAt(39 * 9 + 8, 24 * 9 + 8, 1, grid))
+        assertEquals("char \$41 (65) at \$254d", grid.describe(65, base))
+        assertEquals("cell 300 (column 20, row 7) at \$2ca5", grid.describe(300, base))
+        assertEquals("cell 300 (column 12, row 0) at \$2ca5", grid.copy(order = DasmCharsetOrder.COLUMNS).describe(300, base))
+    }
+
+    fun testWithoutGaps() {
+        val grid = DasmCharsetGrid(40, 25)
+        val image = DasmCharset.render(ByteArray(grid.bytes) { 0xff.toByte() }, multicolor = false, zoom = 2, grid = grid, gaps = false)
+        assertEquals(640 to 400, image.width to image.height)
+        assertTrue((0 until 400).all { y -> (0 until 640).all { x -> image.getRGB(x, y) and 0xffffff == 0xffffff } })
+        assertEquals(0, DasmCharset.glyphAt(0, 0, 2, grid, gaps = false))
+        assertEquals(41, DasmCharset.glyphAt(16, 16, 2, grid, gaps = false))
+        assertEquals(999, DasmCharset.glyphAt(639, 399, 2, grid, gaps = false))
+        assertNull(DasmCharset.glyphAt(640, 0, 2, grid, gaps = false))
+    }
+
+    fun testGridPastTheEndOfTheMemory() {
+        val grid = DasmCharsetGrid(40, 25)
+        val base = 0xfff3
+        assertEquals(0xffff, grid.end(base))
+        val image = DasmCharset.render(ByteArray(0x10000 - base), multicolor = false, zoom = 1, grid = grid) // 13 bytes
+        assertEquals(0x000000, image.getRGB(1 + 9, 1) and 0xffffff)      // cell 1: 5 bytes left
+        assertEquals(0x404040, image.getRGB(1 + 2 * 9, 1) and 0xffffff)  // cell 2: empty
+        assertNotNull(grid.describe(1, base))
+        assertNull(grid.describe(2, base))
+    }
+
+    fun testRenderedColumnsOrder() {
+        val set = ByteArray(DasmCharsetGrid().bytes)
+        set[9 * 8] = 0x80.toByte()             // char 9: column 1, row 1 of a 32x8 grid by columns
+        val grid = DasmCharsetGrid(32, 8, DasmCharsetOrder.COLUMNS)
+        val image = DasmCharset.render(set, multicolor = false, zoom = 1, grid = grid)
+        assertEquals(32 * 9 + 1 to 8 * 9 + 1, image.width to image.height)
+        assertEquals(0xffffff, image.getRGB(1 + 9, 1 + 9) and 0xffffff)
+        assertEquals(9, DasmCharset.glyphAt(1 + 9, 1 + 9, 1, grid))
+    }
+
+    fun testSettingsSurviveSavingAndLoading() {
+        val values = DasmMemorySettings.Values().apply {
+            view = "Charset"
+            hexAddress = "screen+40"
+            hexBank = "ram"
+            charsetFollowTed = false
+            charsetAddress = "charset00"
+            charsetMulticolor = true
+            charsetZoom = 2
+            charsetColumns = 32
+            charsetRows = 8
+            charsetGaps = false
+            charsetOrder = DasmCharsetOrder.COLUMNS
+        }
+        val loaded = XmlSerializer.deserialize(XmlSerializer.serialize(values), DasmMemorySettings.Values::class.java)
+        assertEquals(values, loaded)
+        assertEquals("charset00", loaded.charsetAddress)
+        assertEquals(DasmCharsetOrder.COLUMNS, loaded.charsetOrder)
+        assertFalse(loaded.charsetFollowTed)
+        assertFalse(loaded.charsetGaps)
     }
 }
